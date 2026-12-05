@@ -25,6 +25,33 @@ public class Downloader {
         cancelled = true;
     }
 
+    /** 当贝 CDN（TencentEdgeOne）对非浏览器 UA 直接回 567，必须伪装成浏览器并且带 Referer，
+     *  否则 260 个第三方应用「一点下载就失败」。自建镜像/其他源带上也无副作用。 */
+    private static final String UA =
+            "Mozilla/5.0 (Linux; Android 9; TV) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
+
+    private static boolean needReferer(String url) {
+        return url != null && (url.contains("qingyingyong.net") || url.contains("dangbei"));
+    }
+
+    /** 真 APK 一定是 zip，头 4 字节是 PK\x03\x04。 */
+    private static boolean isApk(File f) {
+        java.io.FileInputStream in = null;
+        try {
+            in = new java.io.FileInputStream(f);
+            byte[] h = new byte[4];
+            if (in.read(h) != 4) return false;
+            return h[0] == 'P' && h[1] == 'K' && h[2] == 3 && h[3] == 4;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            try {
+                if (in != null) in.close();
+            } catch (Exception ignore) {
+            }
+        }
+    }
+
     public static void download(final android.content.Context ctx, final String url,
                                final String filename, final Cb cb) {
         cancelled = false;
@@ -37,7 +64,7 @@ public class Downloader {
                         throw new Exception("无法创建下载目录");
                     }
                     final File out = new File(dir, filename);
-                    if (out.exists() && out.length() > 0) {
+                    if (out.exists() && out.length() > 50000 && isApk(out)) {
                         UI.post(new Runnable() {
                             public void run() {
                                 cb.progress(100, out.length(), out.length());
@@ -46,10 +73,15 @@ public class Downloader {
                         });
                         return;
                     }
+                    if (out.exists()) out.delete();   // 上次下坏的（HTML 错误页）直接清掉重下
                     c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(8000);
                     c.setReadTimeout(40000);
-                    c.setRequestProperty("User-Agent", "WeigeStore/1.0");
+                    c.setRequestProperty("User-Agent", UA);
+                    if (needReferer(url)) {
+                        c.setRequestProperty("Referer", "https://www.dangbei.com/");
+                        c.setRequestProperty("Accept", "*/*");
+                    }
                     c.connect();
                     long total = c.getContentLength();
                     InputStream in = c.getInputStream();
@@ -88,6 +120,12 @@ public class Downloader {
                     if (out.exists()) out.delete();
                     if (!tmp.renameTo(out)) {
                         throw new Exception("写入失败");
+                    }
+                    // 服务器有时回 200 + 一段 HTML 错误页（CDN 防盗链），必须验真身，
+                    // 否则会「下载完成」然后调起安装器报解析失败，用户以为文件坏了。
+                    if (!isApk(out)) {
+                        out.delete();
+                        throw new Exception("下载到的不是安装包（源站拒绝）");
                     }
                     UI.post(new Runnable() {
                         public void run() {

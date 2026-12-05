@@ -34,6 +34,10 @@ public class IndexApi {
 
     /** 实时源优先；jsDelivr 有 12 小时缓存，放后面当备份 */
     private static final String[] DEFAULT_SOURCES = {
+            // ★2026-12-05 自建镜像放第一位：用户宽带直连 GitHub/jsDelivr/ghproxy 全部超时或被墙，
+            //   以前索引和 APK 全挂在这三个域名上，导致「商店能开但列表刷不出/下载一个都下不了」。
+            //   阿里云这台机器国内直连稳定，索引、APK、图标都镜像在 /ota/ 下。
+            "http://120.26.233.93/ota/wg_store_index.json",
             "https://ghproxy.net/" + RAW,
             "https://cdn.jsdelivr.net/gh/" + USER + "/" + REPO + "@main/site/index.json",
             RAW,
