@@ -99,6 +99,15 @@ def load_old(path):
         return {}
 
 
+def http_only(u):
+    """当贝分发域名（EdgeOne）对 Python / Android 这类非浏览器 TLS 指纹直接回 567，
+    curl 拿是 206。明文 HTTP 不走 TLS 指纹校验，实测 206 正常，所以下载链接统一降级 http。
+    图标域名 pic.dangbei.net 不受影响，保持 https。"""
+    if u.startswith("https://") and "qingyingyong.net" in u:
+        return "http://" + u[len("https://"):]
+    return u
+
+
 def build(out_path):
     t0 = time.time()
     old = load_old(out_path)
@@ -160,6 +169,8 @@ def build(out_path):
     # 有更新日期的排前面，其次按名称
     apps.sort(key=lambda x: (x.get("day") or "", x.get("name") or ""), reverse=True)
     apps = mine + apps
+    for a in apps:
+        a["apk"] = http_only(a.get("apk") or "")
 
     data = {
         "v": 1,

@@ -32,7 +32,11 @@ APK_DIR = os.path.join(SELF_DIR, "apk")
 ICON_DIR = os.path.join(SELF_DIR, "icon")
 MANIFEST = os.path.join(SELF_DIR, "apps.json")
 
-# 公网直链：jsDelivr 为主，ghproxy 兜底（客户端下载失败会自动换）
+# 公网直链：阿里云自建镜像为主（国内直连稳），GitHub 系只做备用。
+# ★2026-12-05：原先主源是 ghproxy/jsDelivr，实测用户宽带两个域名全 000（被墙），
+#   端上表现为「商店能刷出列表，但每个都下载失败」。改为主源走自建 OTA 静态目录：
+#   http://120.26.233.93/ota/wg_apk_<slug>.apk  /  wg_icon_<slug>.png
+MIRROR = "http://120.26.233.93/ota/"
 CDN = "https://cdn.jsdelivr.net/gh/lidawei1985/weige-store@main/self/"
 GH_PROXY = "https://ghproxy.net/"   # 任意 github 直链前缀
 RAW = "https://raw.githubusercontent.com/lidawei1985/weige-store/main/self/"
@@ -297,14 +301,15 @@ def collect():
         icon = icon2 = ""
         if a.get("icon") and (os.path.exists(os.path.join(ICON_DIR, slug + ".png"))
                               or os.path.exists(os.path.join(SELF_DIR, "design", slug + ".png"))):
-            # 主用 APK 内置图标（秒出、离线可用）；老客户端没有内置的就走 CDN 兜底
+            # 主用 APK 内置图标（秒出、离线可用）；老客户端没有内置的走自建镜像兜底
             icon = "asset:self_icon/%s.png" % slug
-            icon2 = CDN + "icon/%s.png" % slug
-        # 主源用 ghproxy（国内直连可用，jsDelivr 经常被墙）；jsDelivr 只做备用
+            icon2 = MIRROR + "wg_icon_%s.png" % slug
+        # 主源走自建镜像（国内直连）；GitHub（release/ghproxy）只做第二跳兜底
+        mirror_url = MIRROR + "wg_apk_%s.apk" % slug
         if ext:
-            apk_url, apk2_url = ext, GH_PROXY + ext
+            apk_url, apk2_url = mirror_url, ext
         else:
-            apk_url, apk2_url = GH_PROXY + RAW + rel_apk, CDN + rel_apk
+            apk_url, apk2_url = mirror_url, GH_PROXY + RAW + rel_apk
         out.append({
             "id": "self:" + slug,
             "name": a.get("name", ""),
